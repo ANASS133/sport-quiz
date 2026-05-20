@@ -9,11 +9,11 @@
         <div class="max-w-5xl mx-auto sm:px-6 lg:px-8">
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                 @forelse ($categories as $category)
-                    @php $theme = $categoryThemes[$category->slug] ?? \App\Support\SportCategoryThemes::for(null); @endphp
+                    @php $theme = \App\Support\SportCategoryThemes::for($category); @endphp
 
                     <a href="{{ route('quiz.show', $category) }}"
-                       class="group block rounded-lg border border-gray-200 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:ring-2 {{ $theme['card'] }}">
-                        <div class="p-6">
+                       class="group flex flex-col rounded-lg border border-gray-200 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:ring-2 {{ $theme['card'] }}">
+                        <div class="flex flex-col flex-grow p-6">
                             <div class="flex items-center gap-3 mb-3">
                                 <span class="flex h-11 w-11 items-center justify-center rounded-lg text-2xl ring-1 {{ $theme['badge'] }}">
                                     <i class="{{ $theme['icon'] }}" aria-hidden="true"></i>
@@ -22,8 +22,8 @@
                                     {{ $category->name }}
                                 </h3>
                             </div>
-                            <p class="text-sm text-gray-500 leading-relaxed">
-                                {{ $category->description }}
+                            <p class="text-sm text-gray-500 leading-relaxed flex-grow">
+                                {{ $category->description ?: 'No description provided.' }}
                             </p>
                             <div class="mt-4 flex items-center justify-between text-xs">
                                 <span class="text-gray-400">

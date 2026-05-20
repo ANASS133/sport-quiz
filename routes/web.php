@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
+use App\Http\Controllers\Admin\QuestionController as AdminQuestionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\QuizController;
@@ -31,5 +33,17 @@ Route::middleware('auth')->group(function () {
     Route::get('/quiz/{category:slug}', [QuizController::class, 'showQuiz'])->name('quiz.show');
     Route::post('/quiz/{category:slug}', [QuizController::class, 'processQuiz'])->name('quiz.process');
 });
+
+Route::middleware(['auth', 'admin'])
+    ->prefix('admin')
+    ->name('admin.')
+    ->group(function () {
+        Route::resource('categories', AdminCategoryController::class)
+            ->except(['show']);
+
+        Route::resource('categories.questions', AdminQuestionController::class)
+            ->except(['show'])
+            ->shallow();
+    });
 
 require __DIR__.'/auth.php';

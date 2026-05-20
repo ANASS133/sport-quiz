@@ -91,6 +91,10 @@ final class SportCategoryThemes
         ],
     ];
 
+    public const ALLOWED_COLORS = [
+        'green', 'orange', 'lime', 'red', 'blue', 'indigo', 'emerald', 'rose', 'sky',
+    ];
+
     /**
      * @return array<string, array<string, string>>
      */
@@ -104,8 +108,38 @@ final class SportCategoryThemes
      */
     public static function for(Category|string|null $category): array
     {
-        $slug = $category instanceof Category ? $category->slug : $category;
+        if ($category instanceof Category) {
+            if (!empty($category->icon) && !empty($category->color)) {
+                return self::buildTheme($category->icon, $category->color);
+            }
+            $slug = $category->slug;
+        } else {
+            $slug = $category;
+        }
 
         return self::THEMES[$slug] ?? self::DEFAULT;
+    }
+
+    /**
+     * Build a theme array dynamically from an icon class and a Tailwind color name.
+     * Color must be one of ALLOWED_COLORS so the classes exist in the Tailwind safelist.
+     *
+     * @return array<string, string>
+     */
+    private static function buildTheme(string $icon, string $color): array
+    {
+        if (!in_array($color, self::ALLOWED_COLORS, true)) {
+            return ['icon' => $icon] + self::DEFAULT;
+        }
+
+        return [
+            'icon'     => $icon,
+            'badge'    => "bg-{$color}-100 text-{$color}-700 ring-{$color}-200",
+            'card'     => "hover:border-{$color}-300 hover:ring-{$color}-100",
+            'title'    => "group-hover:text-{$color}-700",
+            'accent'   => "text-{$color}-600",
+            'progress' => "bg-{$color}-600",
+            'soft'     => "bg-{$color}-50 text-{$color}-700",
+        ];
     }
 }

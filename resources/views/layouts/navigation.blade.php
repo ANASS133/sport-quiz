@@ -19,6 +19,11 @@
                         <x-nav-link :href="route('quiz.index')" :active="request()->routeIs('quiz.*')">
                             {{ __('Quizzes') }}
                         </x-nav-link>
+                        @if (Auth::user()->is_admin)
+                            <x-nav-link :href="route('admin.categories.index')" :active="request()->routeIs('admin.*')">
+                                {{ __('Admin') }}
+                            </x-nav-link>
+                        @endif
                     @else
                         <x-nav-link :href="url('/')" :active="request()->is('/')">
                             {{ __('Home') }}
@@ -94,6 +99,11 @@
                 <x-responsive-nav-link :href="route('quiz.index')" :active="request()->routeIs('quiz.*')">
                     {{ __('Quizzes') }}
                 </x-responsive-nav-link>
+                @if (Auth::user()->is_admin)
+                    <x-responsive-nav-link :href="route('admin.categories.index')" :active="request()->routeIs('admin.*')">
+                        {{ __('Admin') }}
+                    </x-responsive-nav-link>
+                @endif
             @else
                 <x-responsive-nav-link :href="url('/')" :active="request()->is('/')">
                     {{ __('Home') }}
