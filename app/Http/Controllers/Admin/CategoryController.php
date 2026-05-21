@@ -31,7 +31,7 @@ class CategoryController extends Controller
         $data = $request->validated();
         $data['slug'] = $data['slug'] ?: Str::slug($data['name']);
 
-        Category::create($data);
+        $category = Category::create($data);
 
         return redirect()
             ->route('admin.categories.index')

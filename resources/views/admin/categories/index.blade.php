@@ -2,7 +2,7 @@
     <x-slot name="header">
         <div class="flex items-center justify-between">
             <x-breadcrumbs :items="[
-                ['label' => 'Admin'],
+                ['label' => 'Admin', 'url' => route('admin.dashboard')],
                 ['label' => 'Categories'],
             ]" />
             <a href="{{ route('admin.categories.create') }}"
@@ -14,6 +14,7 @@
 
     <div class="py-12">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
+            @include('admin._nav')
 
             @if (session('status'))
                 <div class="mb-4 rounded-md bg-green-50 border border-green-200 px-4 py-3 text-sm text-green-800">
@@ -41,7 +42,7 @@
                                         <a href="{{ route('admin.categories.questions.index', $category) }}"
                                            class="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-900 hover:underline font-medium">
                                             {{ $category->questions_count }}
-                                            <span class="text-xs text-gray-400">›</span>
+                                            <span class="text-xs text-gray-400">&rarr;</span>
                                         </a>
                                     </td>
                                     <td class="px-4 py-4 text-right text-sm space-x-2 whitespace-nowrap">

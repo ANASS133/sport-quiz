@@ -1,0 +1,1199 @@
+SPORT QUIZ PROJECT - ARCHITECTURE AND FUNCTIONALITY GUIDE
+Last updated: 2026-05-20
+
+1. PROJECT OVERVIEW
+
+This project is a Laravel sports quiz application. It allows users to register,
+log in, choose a sport category, answer quiz questions, submit their answers,
+see an animated result page, and track their quiz performance from a dashboard.
+
+The application uses:
+
+- Laravel 13.x for the backend.
+- PHP 8.3+ according to composer.json.
+- Laravel Breeze-style authentication.
+- Blade views for server-rendered pages.
+- Tailwind CSS for styling.
+- Alpine.js for small interactive layout behavior such as the mobile menu.
+- Font Awesome for sport category icons.
+- Vite for frontend asset compilation.+
+- Eloquent ORM for database access.
+- PHPUnit feature tests for auth, dashboard, quiz UI, profile, and password reset.
+
+The project is currently organized as a classic Laravel monolith:
+
+- Routes receive HTTP requests.
+- Controllers query models and return views or JSON.
+- Eloquent models represent database tables and relationships.
+- Blade views render the UI.
+- JavaScript in Blade handles quiz interaction and result animations.
+- Tailwind CSS and Font Awesome provide styling and icons.
+
+
+2. HIGH-LEVEL FOLDER STRUCTURE
+
+app/
+  Http/
+    Controllers/
+      DashboardController.php
+      QuizController.php
+      ProfileController.php
+      Auth/*.php
+  Models/
+    User.php
+    Category.php
+    Question.php
+    Answer.php
+    QuizResult.php
+  Support/
+    SportCategoryThemes.php
+
+database/
+  migrations/
+    create users, cache, jobs, categories, questions, answers, quiz_results
+  factories/
+    factories for users, categories, questions, answers, quiz results
+  seeders/
+    DatabaseSeeder.php
+
+resources/
+  views/
+    layouts/
+    components/
+    auth/
+    profile/
+    quiz/
+    dashboard.blade.php
+    welcome.blade.php
+  css/app.css
+  js/app.js
+
+routes/
+  web.php
+  auth.php
+  api.php
+
+tests/
+  Feature/
+  Unit/
+
+public/
+  build/
+  index.php
+
+
+3. ROUTING ARCHITECTURE
+
+The application uses three route files.
+
+3.1 routes/web.php
+
+This file contains the main browser routes.
+
+GET /
+  Public home page.
+  Loads all categories with question counts.
+  Passes category theme data to resources/views/welcome.blade.php.
+
+GET /dashboard
+  Authenticated and verified route.
+  Uses DashboardController.
+  Shows user-specific quiz stats.
+
+Authenticated group:
+
+GET /profile
+  Shows profile edit page.
+
+PATCH /profile
+  Updates profile information.
+
+DELETE /profile
+  Deletes the current user account.
+
+GET /quizzes
+  Shows all quiz categories to authenticated users.
+
+GET /quiz/{category:slug}
+  Shows the quiz-taking page for a category.
+  Route model binding loads Category by slug.
+
+POST /quiz/{category:slug}
+  Processes the submitted quiz answers.
+  Calculates score.
+  Stores quiz result.
+  Shows the result page.
+
+At the end of web.php, routes/auth.php is required so authentication routes are
+registered.
+
+3.2 routes/auth.php
+
+This file comes from Laravel Breeze-style auth scaffolding. It handles:
+
+- Register
+- Login
+- Logout
+- Forgot password
+- Reset password
+- Confirm password
+- Email verification
+
+Guest routes:
+
+GET /register
+POST /register
+GET /login
+POST /login
+GET /forgot-password
+POST /forgot-password
+GET /reset-password/{token}
+POST /reset-password
+
+Authenticated routes:
+
+GET /verify-email
+GET /verify-email/{id}/{hash}
+POST /email/verification-notification
+GET /confirm-password
+POST /confirm-password
+PUT /password
+POST /logout
+
+3.3 routes/api.php
+
+The API routes expose JSON quiz functionality:
+
+GET /api/quiz/questions
+  Returns random quiz questions.
+  Optional query parameters:
+  - category: category slug
+  - count: number of questions
+
+POST /api/quiz/submit
+  Accepts submitted answers as JSON.
+  Validates category and question ownership.
+  Calculates score.
+  Stores result.
+  Returns JSON with score data.
+
+
+4. DATABASE ARCHITECTURE
+
+The main business tables are:
+
+users
+  Stores registered users.
+  Comes from the default Laravel users migration.
+
+categories
+  Stores quiz categories.
+  Important columns:
+  - id
+  - name
+  - slug
+  - description
+  - timestamps
+
+questions
+  Stores quiz questions.
+  Important columns:
+  - id
+  - category_id
+  - question_text
+  - difficulty
+  - timestamps
+
+answers
+  Stores possible answers for each question.
+  Important columns:
+  - id
+  - question_id
+  - answer_text
+  - is_correct
+  - timestamps
+
+quiz_results
+  Stores each completed quiz attempt.
+  Important columns:
+  - id
+  - user_id
+  - category_id
+  - total_questions
+  - correct_answers
+  - score_percentage
+  - time_taken_seconds
+  - completed_at
+  - timestamps
+
+4.1 Database relationships
+
+User has many QuizResult records.
+
+Category has many Question records.
+Category has many QuizResult records.
+
+Question belongs to Category.
+Question has many Answer records.
+
+Answer belongs to Question.
+
+QuizResult belongs to User.
+QuizResult belongs to Category.
+
+4.2 Deletion behavior
+
+If a user is deleted, their quiz_results are deleted because quiz_results.user_id
+uses cascadeOnDelete.
+
+If a category is deleted, its questions are deleted because questions.category_id
+uses cascadeOnDelete.
+
+If a question is deleted, its answers are deleted because answers.question_id
+uses cascadeOnDelete.
+
+If a category is deleted, quiz_results.category_id is set to null because it
+uses nullOnDelete. This protects historical quiz results from being deleted
+only because a category was removed.
+
+
+5. ELOQUENT MODELS
+
+5.1 User model
+
+File:
+app/Models/User.php
+
+Purpose:
+Represents an authenticated user.
+
+Important behavior:
+- Uses Laravel authentication features.
+- Password is cast as hashed.
+- Hidden attributes include password and remember_token.
+- Has a quizResults() relationship.
+
+5.2 Category model
+
+File:
+app/Models/Category.php
+
+Purpose:
+Represents a sport category such as Football, Basketball, Tennis, Olympics,
+Formula 1, Cricket, Boxing, or Rugby.
+
+Fillable fields:
+- name
+- slug
+- description
+
+Relationships:
+- questions()
+- quizResults()
+
+5.3 Question model
+
+File:
+app/Models/Question.php
+
+Purpose:
+Represents one quiz question.
+
+Fillable fields:
+- category_id
+- question_text
+- difficulty
+
+Relationships:
+- category()
+- answers()
+
+5.4 Answer model
+
+File:
+app/Models/Answer.php
+
+Purpose:
+Represents one possible answer for a question.
+
+Fillable fields:
+- question_id
+- answer_text
+- is_correct
+
+Important behavior:
+- is_correct is cast to boolean.
+
+Relationship:
+- question()
+
+5.5 QuizResult model
+
+File:
+app/Models/QuizResult.php
+
+Purpose:
+Represents one completed quiz attempt.
+
+Fillable fields:
+- user_id
+- category_id
+- total_questions
+- correct_answers
+- score_percentage
+- time_taken_seconds
+- completed_at
+
+Important casts:
+- completed_at is a datetime.
+- score_percentage is decimal:2.
+
+Relationships:
+- user()
+- category()
+
+
+6. CONTROLLERS
+
+6.1 DashboardController
+
+File:
+app/Http/Controllers/DashboardController.php
+
+This is an invokable controller, meaning the route points directly to the
+controller class and Laravel calls __invoke().
+
+Route:
+GET /dashboard
+
+Middleware:
+- auth
+- verified
+
+Purpose:
+Builds the dashboard data for the currently authenticated user.
+
+Queries:
+
+total_quizzes:
+Counts quiz_results for the current user.
+
+average_score:
+Calculates the average score_percentage for the current user and rounds it to
+an integer. If the user has no quiz results, it returns 0.
+
+highest_score_record:
+Gets the highest score_percentage record for the current user.
+It eager loads category:id,name to avoid N+1 queries.
+
+recent_attempts:
+Gets the latest 5 quiz results for the current user.
+It eager loads category:id,name to avoid N+1 queries.
+
+Data passed to dashboard.blade.php:
+- total_quizzes
+- average_score
+- highest_score_record
+- recent_attempts
+
+Important edge case:
+New users with zero quiz results do not break the page because the average
+score defaults to 0 and the highest record can be null.
+
+6.2 QuizController
+
+File:
+app/Http/Controllers/QuizController.php
+
+This controller handles both JSON API quiz operations and Blade web quiz pages.
+
+Important constants:
+
+MAX_QUESTIONS = 50
+  Maximum count allowed by the JSON question API.
+
+DEFAULT_COUNT = 10
+  Default number of questions shown in a web quiz.
+
+API method: fetchQuestions()
+
+Route:
+GET /api/quiz/questions
+
+Purpose:
+Returns random questions as JSON.
+
+Validation:
+- category must exist as a categories.slug if provided.
+- count must be an integer between 1 and 50.
+
+Security:
+The answers are returned without is_correct, so the client cannot see which
+answer is correct before submitting.
+
+API method: submitQuiz()
+
+Route:
+POST /api/quiz/submit
+
+Purpose:
+Accepts JSON answers, validates them, calculates the score, stores a
+QuizResult, and returns JSON.
+
+Validation:
+- category_slug is required and must exist.
+- answers array is required.
+- each question_id must exist.
+- each answer_id must exist.
+
+Important security check:
+The controller verifies that every submitted question belongs to the submitted
+category. This prevents a client from mixing question IDs from another category.
+
+Scoring:
+The controller fetches correct answer IDs from the answers table and compares
+them to submitted answer IDs.
+
+Persistence:
+The result is created inside a DB transaction.
+
+Web method: quizIndex()
+
+Route:
+GET /quizzes
+
+Purpose:
+Shows category cards for authenticated users.
+
+Data:
+- categories with questions_count
+- categoryThemes from SportCategoryThemes
+
+View:
+resources/views/quiz/index.blade.php
+
+Web method: showQuiz()
+
+Route:
+GET /quiz/{category:slug}
+
+Purpose:
+Shows a random quiz for one category.
+
+Data:
+- category
+- questions with answers
+- categoryTheme
+
+View:
+resources/views/quiz/show.blade.php
+
+Web method: processQuiz()
+
+Route:
+POST /quiz/{category:slug}
+
+Purpose:
+Processes the Blade form quiz submission.
+
+Input:
+The form sends answers like this:
+
+answers[question_id] = answer_id
+
+Validation and protection:
+- Rejects empty answer submissions.
+- Checks submitted questions belong to the selected category.
+- Looks up correct answers from the database.
+
+Scoring:
+score = number of submitted answers that match correct answer IDs
+percentage = score / total questions * 100
+
+Result page data:
+- result
+- breakdown
+- categoryTheme
+
+The breakdown contains:
+- question_text
+- your_answer
+- correct_answer
+- is_correct
+
+6.3 ProfileController
+
+File:
+app/Http/Controllers/ProfileController.php
+
+Purpose:
+Handles user profile management.
+
+Methods:
+
+edit()
+  Shows the profile page.
+
+update()
+  Updates name and email.
+  If email changes, email_verified_at is reset to null.
+
+destroy()
+  Validates the current password, logs the user out, deletes the account,
+  invalidates the session, and redirects home.
+
+6.4 Auth controllers
+
+Directory:
+app/Http/Controllers/Auth
+
+These are Laravel Breeze-style controllers.
+
+AuthenticatedSessionController:
+- Shows login form.
+- Authenticates login requests.
+- Regenerates session after login.
+- Logs users out.
+
+RegisteredUserController:
+- Shows register form.
+- Validates new account details.
+- Creates the user.
+- Logs the user in.
+- Redirects to dashboard.
+
+PasswordResetLinkController:
+- Shows forgot password page.
+- Sends password reset links.
+- In local mode with MAIL_MAILER=log, it explains that reset links are written
+  to storage/logs/laravel.log instead of sent to an inbox.
+
+NewPasswordController:
+- Shows password reset form.
+- Stores the new password when the token is valid.
+
+Other auth controllers:
+- ConfirmablePasswordController
+- EmailVerificationNotificationController
+- EmailVerificationPromptController
+- PasswordController
+- VerifyEmailController
+
+
+7. SUPPORT CLASSES
+
+7.1 SportCategoryThemes
+
+File:
+app/Support/SportCategoryThemes.php
+
+Purpose:
+Centralizes the icon and color theme for each sport category.
+
+This avoids duplicating category color classes in multiple views.
+
+Theme data includes:
+- icon
+- badge
+- card
+- title
+- accent
+- progress
+- soft
+
+Current category icons use Font Awesome:
+
+football:
+  fa-solid fa-futbol
+
+basketball:
+  fa-solid fa-basketball
+
+tennis:
+  fa-solid fa-table-tennis
+
+formula-1:
+  fa-solid fa-flag-checkered
+
+olympics:
+  fa-solid fa-medal
+
+cricket:
+  fa-solid fa-baseball
+
+boxing:
+  fa-solid fa-hand-fist
+
+rugby:
+  fa-solid fa-football
+
+default:
+  fa-solid fa-trophy
+
+
+8. BLADE LAYOUTS AND UI STRUCTURE
+
+8.1 Main app layout
+
+File:
+resources/views/layouts/app.blade.php
+
+Used by authenticated-style app pages and the public welcome page.
+
+Responsibilities:
+- Defines HTML head.
+- Loads Figtree font.
+- Loads Vite assets:
+  resources/css/app.css
+  resources/js/app.js
+- Includes navigation.
+- Renders optional page header.
+- Renders main slot content.
+
+8.2 Guest layout
+
+File:
+resources/views/layouts/guest.blade.php
+
+Used by auth pages such as login, register, forgot password, and reset password.
+
+Responsibilities:
+- Loads fonts and Vite assets.
+- Centers the auth card.
+- Shows the Q logo above the form.
+
+8.3 Navigation
+
+File:
+resources/views/layouts/navigation.blade.php
+
+Purpose:
+Main responsive navigation.
+
+Guest behavior:
+- Logo links to /
+- Shows Home
+- Shows Log in
+- Shows Register
+
+Authenticated behavior:
+- Logo links to dashboard
+- Shows Dashboard
+- Shows Quizzes
+- Shows user dropdown with Profile and Log Out
+
+Mobile behavior:
+- Uses Alpine.js x-data and open state.
+- Hamburger toggles responsive menu.
+
+Important fix:
+The navigation uses @auth/@else so it does not call Auth::user()->name when
+there is no logged-in user. This prevents null user errors on public pages.
+
+8.4 Application logo
+
+File:
+resources/views/components/application-logo.blade.php
+
+The default Laravel logo was replaced with a custom SVG Q mark.
+
+This component is used in:
+- navigation
+- guest auth layout
+
+
+9. MAIN USER-FACING SECTIONS
+
+9.1 Public home page
+
+File:
+resources/views/welcome.blade.php
+
+Route:
+GET /
+
+Purpose:
+Shows available sport quiz categories.
+
+Data:
+- categories
+- categoryThemes
+
+UI:
+- Header: Sport Quiz - Test Your Knowledge
+- Intro text
+- Category cards
+- Font Awesome sport icon
+- Category name
+- Description
+- Question count
+- Start quiz link
+
+Behavior:
+If a guest clicks a protected quiz route, Laravel auth middleware redirects the
+guest to login.
+
+Empty state:
+If there are no categories, the page tells the developer to run:
+php artisan db:seed
+
+9.2 Quiz category index
+
+File:
+resources/views/quiz/index.blade.php
+
+Route:
+GET /quizzes
+
+Access:
+Authenticated users only.
+
+Purpose:
+Shows all category cards for logged-in users.
+
+Similar to the public home page, but intended as the authenticated quiz
+selection page.
+
+9.3 Quiz-taking page
+
+File:
+resources/views/quiz/show.blade.php
+
+Route:
+GET /quiz/{category:slug}
+
+Access:
+Authenticated users only.
+
+Purpose:
+Lets the user answer a category quiz one question at a time.
+
+Backend data:
+- Random questions for the chosen category.
+- Answers for each question.
+- Category theme for colors and icon.
+
+UI features:
+- Category icon and description.
+- Timer that starts when the page loads.
+- Question progress text.
+- Smooth progress bar.
+- Difficulty badge for each question.
+- Answer cards.
+- Hover and pressed visual states.
+- Previous button.
+- Next question button.
+- Submit Quiz button on final question.
+- Error message if the user tries to continue without selecting an answer.
+
+Keyboard support:
+Keys 1, 2, 3, and 4 select answers on the current question.
+
+Important behavior:
+Only one question is shown at a time. All question sections exist in the form,
+but JavaScript hides all except the active question.
+
+Form submission:
+Before submit, JavaScript adds time_taken_seconds as a hidden input.
+
+Empty state:
+If a category has no questions, the view shows a friendly no-questions message.
+
+9.4 Quiz result page
+
+File:
+resources/views/quiz/result.blade.php
+
+Route:
+POST /quiz/{category:slug}
+
+Purpose:
+Shows the result after submitting a quiz.
+
+Main result data:
+- Score percentage
+- Correct answers
+- Wrong answers
+- Time taken
+- Accuracy
+- Category
+- Question breakdown
+
+Performance labels:
+
+0 to 49:
+  Rookie
+
+50 to 74:
+  Solid Player
+
+75 to 89:
+  All-Star
+
+90 to 100:
+  Legend
+
+UI features:
+- Success animation when quiz is completed.
+- Animated circular score ring.
+- Score count-up animation.
+- Smooth progress bar fill.
+- Four breakdown cards:
+  - Correct answers
+  - Wrong answers
+  - Time taken
+  - Accuracy
+- Per-question breakdown showing:
+  - question text
+  - user's answer
+  - correct answer when the user was wrong
+  - green/red styling based on correctness
+- Retry This Quiz button.
+- Back to Dashboard button.
+
+9.5 Dashboard
+
+File:
+resources/views/dashboard.blade.php
+
+Route:
+GET /dashboard
+
+Access:
+Authenticated and verified users.
+
+Purpose:
+Shows personal quiz statistics for the logged-in user.
+
+Stats:
+- Total Quizzes
+- Average Score
+- Highest Score
+- Category of highest score
+
+Recent Activity table:
+- Category
+- Score
+- Time Taken
+- Date
+
+Empty state:
+If the user has no attempts, the table shows:
+No recent activity found
+
+9.6 Authentication pages
+
+Directory:
+resources/views/auth
+
+Pages:
+- login.blade.php
+- register.blade.php
+- forgot-password.blade.php
+- reset-password.blade.php
+- confirm-password.blade.php
+- verify-email.blade.php
+
+Forgot password behavior:
+If MAIL_MAILER=log in local development, reset links are written to:
+storage/logs/laravel.log
+
+To send real emails, configure SMTP in .env.
+
+9.7 Profile pages
+
+Directory:
+resources/views/profile
+
+Main view:
+edit.blade.php
+
+Partials:
+- update-profile-information-form.blade.php
+- update-password-form.blade.php
+- delete-user-form.blade.php
+
+Purpose:
+Lets authenticated users update profile info, update password, or delete their
+account.
+
+
+10. FRONTEND ARCHITECTURE
+
+10.1 CSS
+
+File:
+resources/css/app.css
+
+Imports:
+- Font Awesome base CSS
+- Font Awesome solid icon CSS
+- Tailwind base
+- Tailwind components
+- Tailwind utilities
+
+Font Awesome is used for category icons.
+
+10.2 JavaScript
+
+File:
+resources/js/app.js
+
+Purpose:
+Starts Alpine.js.
+
+Alpine is used by the navigation menu for responsive open/close state.
+
+Some page-specific JavaScript is currently inline inside Blade views:
+
+quiz/show.blade.php:
+- timer
+- one-question-at-a-time navigation
+- keyboard answer selection
+- progress bar updates
+- hidden time_taken_seconds input
+
+quiz/result.blade.php:
+- score count-up animation
+- circular score ring animation
+- progress bar fill animation
+
+10.3 Tailwind config
+
+File:
+tailwind.config.js
+
+Purpose:
+Configures Tailwind content scanning, font family, forms plugin, and safelist.
+
+Why safelist exists:
+Some Tailwind classes come from PHP arrays in SportCategoryThemes. Tailwind
+cannot always detect dynamic class strings, so these classes are safelisted to
+ensure they are included in the compiled CSS.
+
+10.4 Vite
+
+File:
+vite.config.js
+
+Purpose:
+Compiles frontend assets and integrates with Laravel.
+
+Useful commands:
+
+npm run dev
+  Starts Vite development server.
+
+npm run build
+  Builds production assets into public/build.
+
+
+11. AUTHENTICATION AND SECURITY
+
+The project uses Laravel's session-based web authentication.
+
+Important security features:
+
+- Auth routes protect dashboard, profile, and quizzes.
+- CSRF protection is used in Blade forms.
+- Login regenerates the session.
+- Logout invalidates the session and regenerates the CSRF token.
+- Passwords are hashed.
+- Profile deletion requires the current password.
+- Quiz API hides is_correct from question responses.
+- Quiz submission verifies that question IDs belong to the chosen category.
+- Dashboard queries are scoped to the current authenticated user.
+- Dashboard eager loads category on quiz results to avoid N+1 query problems.
+
+
+12. PASSWORD RESET EMAILS
+
+Current local behavior:
+MAIL_MAILER=log
+
+This means Laravel does not send password reset links to an inbox. It writes
+the email content and reset URL to:
+
+storage/logs/laravel.log
+
+To send real emails, change .env to use SMTP, for example:
+
+MAIL_MAILER=smtp
+MAIL_SCHEME=tls
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USERNAME=your-email@gmail.com
+MAIL_PASSWORD=your-app-password
+MAIL_FROM_ADDRESS=your-email@gmail.com
+MAIL_FROM_NAME="${APP_NAME}"
+
+Then clear config:
+
+php artisan config:clear
+
+APP_URL is set to:
+http://127.0.0.1:8000
+
+This makes generated password reset links point to the local Laravel server.
+
+
+13. DATA SEEDING
+
+File:
+database/seeders/DatabaseSeeder.php
+
+Purpose:
+Creates realistic starter data.
+
+It creates:
+- Demo user
+- Football category
+- Basketball category
+- Tennis category
+- Olympics category
+- Formula 1 category
+- Questions and answers for each category
+- Sample quiz results for the demo user
+
+Useful command:
+
+php artisan db:seed
+
+Common full setup command:
+
+php artisan migrate:fresh --seed
+
+Note:
+The seeder currently creates five categories with detailed questions. The theme
+helper also supports Cricket, Boxing, and Rugby if those categories are added.
+
+
+14. TEST ARCHITECTURE
+
+Tests are stored in:
+tests/
+
+Important test files:
+
+tests/Feature/ExampleTest.php
+  Verifies the home page returns 200.
+
+tests/Feature/DashboardTest.php
+  Verifies dashboard stats are scoped to the current user.
+  Verifies new users with no results do not break the dashboard.
+  Verifies recent attempts are limited to 5.
+
+tests/Feature/QuizUiTest.php
+  Verifies the quiz page renders one-question flow controls.
+  Verifies the result page renders score ring and breakdown cards.
+
+tests/Feature/ProfileTest.php
+  Verifies profile page, profile update, email verification reset, account
+  deletion, and password validation for deletion.
+
+tests/Feature/Auth/*
+  Verifies login, registration, logout, password reset, password confirmation,
+  password update, and email verification behavior.
+
+tests/Unit/ExampleTest.php
+  Basic unit test placeholder.
+
+Testing database:
+phpunit.xml configures SQLite in memory for tests.
+
+Useful command:
+
+php artisan test
+
+Current verified status at the time this documentation was written:
+30 tests passing.
+
+
+15. MAIN USER JOURNEYS
+
+15.1 Guest user journey
+
+1. Guest visits /.
+2. Guest sees category cards.
+3. Guest clicks a quiz category.
+4. Because quiz routes are protected, guest is redirected to login.
+5. Guest can log in or register.
+
+15.2 New registered user journey
+
+1. User registers.
+2. User is logged in automatically.
+3. User is redirected to /dashboard.
+4. Dashboard shows 0 quizzes, 0% average score, and no recent activity.
+5. User goes to /quizzes.
+6. User selects a category.
+7. User takes quiz.
+8. User sees animated result page.
+9. User returns to dashboard.
+10. Dashboard now shows updated stats.
+
+15.3 Quiz-taking journey
+
+1. User opens a category quiz.
+2. Backend selects up to 10 random questions from that category.
+3. User sees one question at a time.
+4. User selects answers by clicking answer cards or pressing 1, 2, 3, or 4.
+5. User clicks Next question.
+6. Progress bar fills as user advances.
+7. On final question, user submits.
+8. Backend validates answers and category ownership.
+9. Backend calculates score.
+10. Backend stores quiz_results record.
+11. Result page shows score, performance label, breakdown cards, and per-question review.
+
+15.4 Dashboard journey
+
+1. User visits /dashboard.
+2. DashboardController queries only that user's quiz results.
+3. View renders stat cards and recent activity table.
+4. If there is no history, the dashboard renders a safe empty state.
+
+
+20. SHORT SUMMARY
+
+Sport Quiz is a Laravel quiz application with authentication, sport categories,
+randomized category quizzes, one-question-at-a-time quiz UI, keyboard answer
+selection, timer tracking, persistent quiz results, animated result summaries,
+personal dashboard analytics, profile management, password reset support, and
+test coverage.
+
+The most important backend flow is:
+
+routes/web.php
+  -> QuizController or DashboardController
+  -> Eloquent models
+  -> database
+  -> Blade view
+
+The most important frontend flow is:
+
+Blade layout
+  -> Tailwind CSS
+  -> Font Awesome icons
+  -> Alpine navigation
+  -> inline quiz/result JavaScript for page-specific interactions
+
+The core database model is:
+
+User
+  has many QuizResult
+
+Category
+  has many Question
+  has many QuizResult
+
+Question
+  belongs to Category
+  has many Answer
+
+Answer
+  belongs to Question
+
+QuizResult
+  belongs to User
+  belongs to Category

@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Answer;
+use App\Models\AppSetting;
 use App\Models\Category;
 use App\Models\Question;
 use App\Models\QuizResult;
@@ -40,7 +40,7 @@ class QuizController extends Controller
             'count'    => ['nullable', 'integer', 'min:1', 'max:'.self::MAX_QUESTIONS],
         ]);
 
-        $count = (int) ($validated['count'] ?? self::DEFAULT_COUNT);
+        $count = (int) ($validated['count'] ?? $this->defaultQuestionCount());
 
         $query = Question::with('answers:id,question_id,answer_text');
 
@@ -111,17 +111,39 @@ class QuizController extends Controller
             $answerMap[(int) $entry['question_id']] = (int) $entry['answer_id'];
         }
 
-        // Fetch correct answer IDs for the submitted questions.
-        $correctIds = Answer::whereIn('question_id', $questionIds)
-            ->where('is_correct', true)
-            ->pluck('id', 'question_id');
+        $questions = Question::whereIn('id', $questionIds)
+            ->with('answers')
+            ->get()
+            ->keyBy('id');
 
-        // Count how many submitted answers match the correct ones.
         $score = 0;
+        $answerRows = [];
+
         foreach ($answerMap as $qid => $aid) {
-            if (isset($correctIds[$qid]) && $correctIds[$qid] == $aid) {
+            $question = $questions[$qid] ?? null;
+            $submittedAnswer = $question?->answers->firstWhere('id', $aid);
+            $correctAnswer = $question?->answers->firstWhere('is_correct', true);
+
+            if (! $question || ! $submittedAnswer) {
+                throw ValidationException::withMessages([
+                    'answers' => "Answer ID {$aid} does not belong to question ID {$qid}.",
+                ]);
+            }
+
+            $isCorrect = $correctAnswer && (int) $correctAnswer->id === (int) $aid;
+
+            if ($isCorrect) {
                 $score++;
             }
+
+            $answerRows[] = [
+                'question_id' => $question->id,
+                'answer_id' => $submittedAnswer->id,
+                'question_text' => $question->question_text,
+                'submitted_answer_text' => $submittedAnswer->answer_text,
+                'correct_answer_text' => $correctAnswer?->answer_text,
+                'is_correct' => $isCorrect,
+            ];
         }
 
         $percentage = $totalCount > 0
@@ -129,9 +151,9 @@ class QuizController extends Controller
             : 0;
 
         $result = DB::transaction(function () use (
-            $request, $category, $totalCount, $score, $percentage, $validated
+            $request, $category, $totalCount, $score, $percentage, $validated, $answerRows
         ): QuizResult {
-            return QuizResult::create([
+            $result = QuizResult::create([
                 'user_id'            => $request->user()?->id,
                 'category_id'        => $category->id,
                 'total_questions'    => $totalCount,
@@ -140,6 +162,12 @@ class QuizController extends Controller
                 'time_taken_seconds' => $validated['time_taken_seconds'] ?? null,
                 'completed_at'       => now(),
             ]);
+
+            foreach ($answerRows as $answerRow) {
+                $result->quizAnswers()->create($answerRow);
+            }
+
+            return $result;
         });
 
         return response()->json([
@@ -176,15 +204,18 @@ class QuizController extends Controller
      */
     public function showQuiz(Category $category): View
     {
+        $questionCount = $this->defaultQuestionCount();
+        $timeLimitSeconds = $this->quizTimeLimitSeconds();
+
         $questions = Question::where('category_id', $category->id)
             ->with('answers')
             ->inRandomOrder()
-            ->take(self::DEFAULT_COUNT)
+            ->take($questionCount)
             ->get();
 
         $categoryTheme = SportCategoryThemes::for($category);
 
-        return view('quiz.show', compact('category', 'questions', 'categoryTheme'));
+        return view('quiz.show', compact('category', 'questions', 'categoryTheme', 'timeLimitSeconds'));
     }
 
     /**
@@ -220,39 +251,32 @@ class QuizController extends Controller
             $answerMap[(int) $qid] = (int) $aid;
         }
 
-        // Fetch correct answer IDs.
-        $correctIds = Answer::whereIn('question_id', $questionIds)
-            ->where('is_correct', true)
-            ->pluck('id', 'question_id');
-
-        // Score.
-        $score = 0;
-        foreach ($answerMap as $qid => $aid) {
-            if (isset($correctIds[$qid]) && $correctIds[$qid] == $aid) {
-                $score++;
-            }
-        }
-
-        $percentage = $totalCount > 0
-            ? round(($score / $totalCount) * 100, 2)
-            : 0;
-
         // Build per-question breakdown for the result view.
         $questions = Question::whereIn('id', $questionIds)
             ->with('answers')
             ->get()
             ->keyBy('id');
 
+        $score = 0;
         $breakdown = [];
+        $answerRows = [];
+
         foreach ($answerMap as $qid => $aid) {
             $question = $questions[$qid] ?? null;
-            if (! $question) {
-                continue;
+            $submittedAnswer = $question?->answers->firstWhere('id', $aid);
+            $correctAnswer = $question?->answers->firstWhere('is_correct', true);
+
+            if (! $question || ! $submittedAnswer) {
+                return redirect()->back()->withErrors([
+                    'answers' => "Answer ID {$aid} does not belong to question ID {$qid}.",
+                ]);
             }
 
-            $submittedAnswer = $question->answers->firstWhere('id', $aid);
-            $correctAnswer   = $question->answers->firstWhere('is_correct', true);
-            $isCorrect       = isset($correctIds[$qid]) && $correctIds[$qid] == $aid;
+            $isCorrect = $correctAnswer && (int) $correctAnswer->id === (int) $aid;
+
+            if ($isCorrect) {
+                $score++;
+            }
 
             $breakdown[] = [
                 'question_text'  => $question->question_text,
@@ -260,13 +284,26 @@ class QuizController extends Controller
                 'correct_answer' => $correctAnswer?->answer_text ?? 'N/A',
                 'is_correct'     => $isCorrect,
             ];
+
+            $answerRows[] = [
+                'question_id' => $question->id,
+                'answer_id' => $submittedAnswer->id,
+                'question_text' => $question->question_text,
+                'submitted_answer_text' => $submittedAnswer->answer_text,
+                'correct_answer_text' => $correctAnswer?->answer_text,
+                'is_correct' => $isCorrect,
+            ];
         }
+
+        $percentage = $totalCount > 0
+            ? round(($score / $totalCount) * 100, 2)
+            : 0;
 
         // Persist.
         $result = DB::transaction(function () use (
-            $request, $category, $totalCount, $score, $percentage
+            $request, $category, $totalCount, $score, $percentage, $answerRows
         ): QuizResult {
-            return QuizResult::create([
+            $result = QuizResult::create([
                 'user_id'            => $request->user()?->id,
                 'category_id'        => $category->id,
                 'total_questions'    => $totalCount,
@@ -275,11 +312,30 @@ class QuizController extends Controller
                 'time_taken_seconds' => (int) $request->input('time_taken_seconds', 0),
                 'completed_at'       => now(),
             ]);
+
+            foreach ($answerRows as $answerRow) {
+                $result->quizAnswers()->create($answerRow);
+            }
+
+            return $result;
         });
 
         $result->load('category');
         $categoryTheme = SportCategoryThemes::for($category);
 
         return view('quiz.result', compact('result', 'breakdown', 'categoryTheme'));
+    }
+
+    private function defaultQuestionCount(): int
+    {
+        return max(1, min(
+            self::MAX_QUESTIONS,
+            (int) AppSetting::get('quiz_questions_per_quiz', self::DEFAULT_COUNT),
+        ));
+    }
+
+    private function quizTimeLimitSeconds(): int
+    {
+        return max(0, (int) AppSetting::get('quiz_time_limit_seconds', 0));
     }
 }

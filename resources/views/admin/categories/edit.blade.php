@@ -1,7 +1,7 @@
 <x-app-layout>
     <x-slot name="header">
         <x-breadcrumbs :items="[
-            ['label' => 'Admin'],
+            ['label' => 'Admin', 'url' => route('admin.dashboard')],
             ['label' => 'Categories', 'url' => route('admin.categories.index')],
             ['label' => $category->name],
             ['label' => 'Edit'],

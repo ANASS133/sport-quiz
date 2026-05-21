@@ -1,13 +1,13 @@
 <x-app-layout>
     <x-slot name="header">
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-            {{ __('Sport Quiz - Test Your Knowledge') }}
+            {{ $settings['site_name'] ?? __('Sport Quiz') }}
         </h2>
     </x-slot>
 
     <div class="py-12">
         <div class="max-w-5xl mx-auto sm:px-6 lg:px-8">
-            <p class="text-gray-500 text-lg mb-8">Choose a category and put your sports knowledge to the test.</p>
+            <p class="text-gray-500 text-lg mb-8">{{ $settings['site_description'] ?? 'Choose a category and put your sports knowledge to the test.' }}</p>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                 @forelse ($categories as $category)
