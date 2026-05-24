@@ -13,7 +13,7 @@
                 </div>
             </div>
             <span id="timer" class="self-start rounded-full bg-white px-3 py-1 text-sm font-mono text-gray-600 shadow-sm ring-1 ring-gray-200 sm:self-auto">
-                00:00
+                {{ ($timeLimitSeconds ?? 0) > 0 ? gmdate($timeLimitSeconds >= 3600 ? 'H:i:s' : 'i:s', $timeLimitSeconds) : '00:00' }}
             </span>
         </div>
     </x-slot>
@@ -134,6 +134,7 @@
     @if ($questions->isNotEmpty())
         <script>
             const quizStartTime = Date.now();
+            const timeLimitSeconds = @json($timeLimitSeconds ?? 0);
             const timerEl = document.getElementById('timer');
             const form = document.getElementById('quiz-form');
             const questionCards = Array.from(document.querySelectorAll('.quiz-question'));
@@ -146,12 +147,49 @@
             const selectionError = document.getElementById('quiz-selection-error');
             let currentIndex = 0;
 
-            setInterval(() => {
+            function formatDuration(totalSeconds) {
+                const hours = Math.floor(totalSeconds / 3600);
+                const mins = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, '0');
+                const secs = String(totalSeconds % 60).padStart(2, '0');
+
+                return hours > 0 ? String(hours).padStart(2, '0') + ':' + mins + ':' + secs : mins + ':' + secs;
+            }
+
+            function setElapsedInput(seconds) {
+                let input = form.querySelector('input[name="time_taken_seconds"]');
+
+                if (! input) {
+                    input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'time_taken_seconds';
+                    form.appendChild(input);
+                }
+
+                input.value = seconds;
+            }
+
+            function updateTimer() {
                 const elapsed = Math.floor((Date.now() - quizStartTime) / 1000);
-                const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
-                const secs = String(elapsed % 60).padStart(2, '0');
-                timerEl.textContent = mins + ':' + secs;
-            }, 1000);
+
+                if (timeLimitSeconds > 0) {
+                    const remaining = Math.max(timeLimitSeconds - elapsed, 0);
+                    timerEl.textContent = formatDuration(remaining);
+
+                    if (remaining === 0) {
+                        clearInterval(timerInterval);
+                        form.dataset.timeExpired = '1';
+                        setElapsedInput(timeLimitSeconds);
+                        form.submit();
+                    }
+
+                    return;
+                }
+
+                timerEl.textContent = formatDuration(elapsed);
+            }
+
+            const timerInterval = setInterval(updateTimer, 1000);
+            updateTimer();
 
             function currentCard() {
                 return questionCards[currentIndex];
@@ -229,18 +267,14 @@
             });
 
             form.addEventListener('submit', function (event) {
-                if (! currentQuestionAnswered()) {
+                if (this.dataset.timeExpired !== '1' && ! currentQuestionAnswered()) {
                     event.preventDefault();
                     selectionError.classList.remove('hidden');
                     return;
                 }
 
                 const elapsed = Math.floor((Date.now() - quizStartTime) / 1000);
-                const input = document.createElement('input');
-                input.type = 'hidden';
-                input.name = 'time_taken_seconds';
-                input.value = elapsed;
-                this.appendChild(input);
+                setElapsedInput(timeLimitSeconds > 0 ? Math.min(elapsed, timeLimitSeconds) : elapsed);
             });
 
             showQuestion(0);

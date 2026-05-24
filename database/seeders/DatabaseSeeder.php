@@ -23,6 +23,14 @@ class DatabaseSeeder extends Seeder
             'email' => 'demo@sport-quiz.test',
         ]);
 
+        // --- Admin user ---
+        $admin = User::factory()->create([
+            'name'  => 'Admin',
+            'email' => 'admin@sport-quiz.test',
+        ]);
+        $admin->is_admin = true;
+        $admin->save();
+
         // ---------------------------------------------------------------
         // Categories
         // ---------------------------------------------------------------

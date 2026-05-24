@@ -6,7 +6,7 @@
                 <!-- Logo -->
                 <div class="shrink-0 flex items-center">
                     <a href="{{ Auth::check() ? route('dashboard') : url('/') }}">
-                        <x-application-logo class="block h-9 w-auto fill-current text-gray-800" />
+                        <x-application-logo class="block h-7 w-auto fill-current text-amber-600" />
                     </a>
                 </div>
 
@@ -19,6 +19,11 @@
                         <x-nav-link :href="route('quiz.index')" :active="request()->routeIs('quiz.*')">
                             {{ __('Quizzes') }}
                         </x-nav-link>
+                        @if (Auth::user()->is_admin)
+                            <x-nav-link :href="route('admin.dashboard')" :active="request()->routeIs('admin.*')">
+                                {{ __('Admin') }}
+                            </x-nav-link>
+                        @endif
                     @else
                         <x-nav-link :href="url('/')" :active="request()->is('/')">
                             {{ __('Home') }}
@@ -94,6 +99,11 @@
                 <x-responsive-nav-link :href="route('quiz.index')" :active="request()->routeIs('quiz.*')">
                     {{ __('Quizzes') }}
                 </x-responsive-nav-link>
+                @if (Auth::user()->is_admin)
+                    <x-responsive-nav-link :href="route('admin.dashboard')" :active="request()->routeIs('admin.*')">
+                        {{ __('Admin') }}
+                    </x-responsive-nav-link>
+                @endif
             @else
                 <x-responsive-nav-link :href="url('/')" :active="request()->is('/')">
                     {{ __('Home') }}

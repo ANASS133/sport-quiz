@@ -86,6 +86,15 @@ export default {
         'group-hover:text-sky-700',
         'bg-sky-600',
         'bg-sky-50',
+        'bg-green-500',
+        'bg-orange-500',
+        'bg-lime-500',
+        'bg-red-500',
+        'bg-blue-500',
+        'bg-indigo-500',
+        'bg-emerald-500',
+        'bg-rose-500',
+        'bg-sky-500',
     ],
 
     theme: {

@@ -50,6 +50,15 @@ class LoginRequest extends FormRequest
             ]);
         }
 
+        if ($this->user()?->is_blocked) {
+            Auth::logout();
+            RateLimiter::hit($this->throttleKey());
+
+            throw ValidationException::withMessages([
+                'email' => 'Your account has been blocked.',
+            ]);
+        }
+
         RateLimiter::clear($this->throttleKey());
     }
 
